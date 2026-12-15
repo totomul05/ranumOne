@@ -55,7 +55,10 @@ private fun nearestIdx(pts: List<Pair<Long, Long>>, x: Float, w: Float): Int {
 }
 
 @Composable
-fun GoldHistoryPanel(hist: List<Pair<Long, Long>>, alwaysOpen: Boolean = false) {
+fun GoldHistoryPanel(
+    hist: List<Pair<Long, Long>>, alwaysOpen: Boolean = false,
+    title: String = "Riwayat harga emas", openLabel: String = "Lihat grafik harga emas"
+) {
     var open by remember { mutableStateOf(false) }
     var period by remember { mutableIntStateOf(1) }
     var sel by remember(period) { mutableStateOf<Int?>(null) }
@@ -70,7 +73,7 @@ fun GoldHistoryPanel(hist: List<Pair<Long, Long>>, alwaysOpen: Boolean = false) 
     }
     val pts = hist.filter { it.first >= from }
 
-    Panel("Riwayat harga emas") {
+    Panel(title) {
         Text(
             if (hist.isEmpty()) {
                 "Belum ada riwayat. Harga yang Anda simpan mulai sekarang akan tercatat di sini."
@@ -82,7 +85,7 @@ fun GoldHistoryPanel(hist: List<Pair<Long, Long>>, alwaysOpen: Boolean = false) 
         if (!alwaysOpen) {
             Spacer(Modifier.height(6.dp))
             Button({ open = !open }, Modifier.fillMaxWidth()) {
-                Text(if (open) "Sembunyikan grafik" else "Lihat grafik harga emas")
+                Text(if (open) "Sembunyikan grafik" else openLabel)
             }
         }
         if (open || alwaysOpen) {

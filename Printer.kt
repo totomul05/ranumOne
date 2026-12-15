@@ -152,6 +152,10 @@ private fun summary(e: Esc, p: Period) {
         e.text(lr("Pinjaman kembali", rp(p.loanIn)))
         e.text(lr("Hutang akhir", rp(p.loanEnd)))
     }
+    if (p.fxBuy != 0L || p.fxSell != 0L) {
+        e.text(lr("Beli USD", rp(p.fxBuy)))
+        e.text(lr("Jual USD", rp(p.fxSell)))
+    }
     e.text(lr("Perubahan saving", rp(p.savingChange)))
     e.text(lr("Saving akhir", rp(p.savingEnd)))
     e.text(lr("Non-liquid akhir", rp(p.nonLiquidEnd)))

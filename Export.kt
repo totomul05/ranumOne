@@ -75,6 +75,8 @@ fun buildXlsx(led: Ledger, month: LocalDate): ByteArray {
         listOf(C("Pinjaman dari saving"), C(p.loanOut, 2)),
         listOf(C("Pengembalian pinjaman"), C(p.loanIn, 2)),
         listOf(C("Hutang ke saving (akhir)"), C(p.loanEnd, 2)),
+        listOf(C("Beli USD (dari saving)"), C(p.fxBuy, 2)),
+        listOf(C("Jual USD (ke saving)"), C(p.fxSell, 2)),
         listOf(C("Perubahan Saving"), C(p.savingChange, 2)),
         listOf(C("Saving Akhir"), C(p.savingEnd, 2)),
         listOf(C("Non-Liquid Akhir"), C(p.nonLiquidEnd, 2)),

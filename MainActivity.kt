@@ -233,7 +233,20 @@ fun App(dao: AppDao) {
             .sortedBy { it.first }
     }
     val lp = remember(sets) { parseLoans(sets) }
-    val led = remember(days, assets, priors, gold, other, lp) { Ledger(days, assets, priors, gold, other, lp.first, lp.second) }
+    val fxList = remember(sets) { parseFx(sets) }
+    val fxRate = sets.firstOrNull { it.k == "fxrate" }?.v?.toDoubleOrNull() ?: 0.0
+    val fxHist = remember(sets) {
+        sets.filter { it.k.startsWith("fxrate:") }
+            .mapNotNull { s ->
+                val t = s.k.removePrefix("fxrate:").toLongOrNull()
+                val v = s.v.toDoubleOrNull()
+                if (t != null && v != null) t to Math.round(v) else null
+            }
+            .sortedBy { it.first }
+    }
+    val led = remember(days, assets, priors, gold, other, lp, fxList, fxRate) {
+        Ledger(days, assets, priors, gold, other, lp.first, lp.second, fxList, fxRate)
+    }
     LaunchedEffect(days, assets, priors, sets) {
         days.forEach { Stamp.see(it.updated) }
         assets.forEach { Stamp.see(it.updated) }
@@ -351,7 +364,7 @@ fun App(dao: AppDao) {
     // Kembali: submenu -> menu pengaturan; tab lain -> beranda; di beranda perlu 2x cepat untuk tanya keluar
     BackHandler(enabled = true) {
         if (sub != null) {
-            if (sub == "hutang" && loanFromHome) tab = 0
+            if ((sub == "hutang" || sub == "usd") && loanFromHome) tab = 0
             sub = null
         } else if (tab != 0) {
             tab = 0
@@ -423,6 +436,11 @@ fun App(dao: AppDao) {
                             loanFromHome = true
                             tab = 4
                             sub = "hutang"
+                        },
+                        onUsd = {
+                            loanFromHome = true
+                            tab = 4
+                            sub = "usd"
                         }
                     )
                     1 -> InputScreen(led, dao, scope, date) { date = it }
@@ -439,6 +457,7 @@ fun App(dao: AppDao) {
                                 "emas" -> SubScreen("Grafik harga emas", back) { GoldHistoryPanel(goldHist, true) }
                                 "saldo" -> SubScreen("Saldo awal saving", back) { SaldoAwalScreen(led, dao, scope) }
                                 "hutang" -> SubScreen("Hutang ke saving", { if (loanFromHome) tab = 0; sub = null }) { LoansScreen(led, dao, scope) }
+                                "usd" -> SubScreen("Tabungan USD", { if (loanFromHome) tab = 0; sub = null }) { UsdScreen(led, dao, scope, fxHist) }
                                 "sinkron" -> SubScreen("Sinkronisasi", back) { SyncPanel(dao, scope, syncMsg, runSync) }
                                 "cadangan" -> SubScreen("Cadangan otomatis", back) { BackupPanel(scope) }
                                 "printer" -> SubScreen("Printer Bluetooth", back) { PrinterPanel(onPrint) }
@@ -692,7 +711,10 @@ fun Assets(led: Ledger, dao: AppDao, scope: CoroutineScope) {
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
-        Panel("Total Non-Liquid: ${rp(led.assets.sumOf { led.value(it) })}") {
+        Panel("Total Non-Liquid: ${rp(led.assets.sumOf { led.value(it) } + led.fxValue(led.fxPos()))}") {
+            if (led.fxPos().usd > 0.005) {
+                Text("Termasuk tabungan USD " + rp(led.fxValue(led.fxPos())), style = MaterialTheme.typography.bodySmall)
+            }
             Field(gp, "Harga buyback emas /gram (Rp)") { gp = it }
             Button({
                 val nv = gp.num()
@@ -1007,6 +1029,10 @@ fun Reports(led: Ledger, onExport: (LocalDate) -> Unit, onPrint: (ByteArray) -> 
                     Line("Pinjaman dari saving", rp(p.loanOut))
                     Line("Pengembalian pinjaman", rp(p.loanIn))
                     Line("Hutang ke saving (akhir)", rp(p.loanEnd))
+                }
+                if (p.fxBuy != 0L || p.fxSell != 0L) {
+                    Line("Beli USD (dari saving)", rp(p.fxBuy))
+                    Line("Jual USD (ke saving)", rp(p.fxSell))
                 }
                 Line("Perubahan Saving", rp(p.savingChange))
                 Line("Saving Akhir", rp(p.savingEnd))

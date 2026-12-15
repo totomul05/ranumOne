@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.Backup as BackupIcon
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -96,7 +97,7 @@ fun SubScreen(title: String, onBack: () -> Unit, scroll: Boolean = true, content
 fun Dashboard(
     led: Ledger, syncState: Int, onSync: () -> Unit,
     checks: List<Setting>, onCheck: (Long, Long) -> Unit,
-    target: Long, onTarget: (Long) -> Unit, onLoans: () -> Unit
+    target: Long, onTarget: (Long) -> Unit, onLoans: () -> Unit, onUsd: () -> Unit
 ) {
     var m by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     var showCheck by remember { mutableStateOf(false) }
@@ -104,7 +105,7 @@ fun Dashboard(
     var showDetail by remember { mutableStateOf(false) }
     var showTrend by remember { mutableStateOf(false) }
     val saving = led.savingBefore(LocalDate.MAX)
-    val nl = led.assets.sumOf { led.value(it) }
+    val nl = led.assets.sumOf { led.value(it) } + led.fxValue(led.fxPos())
     val owed = led.outstandingBefore(LocalDate.MAX)
     val p = led.period("", m, m.plusMonths(1))
     val golds = led.assets.filter { it.gold }
@@ -114,6 +115,14 @@ fun Dashboard(
     val gDiff = goldNow - goldModal
     val gPct = if (goldModal > 0L) gDiff * 100.0 / goldModal else 0.0
     val gInk = if (gDiff >= 0L) Green else RedInk
+    val fxPos = led.fxPos()
+    val fxVal = led.fxValue(fxPos)
+    val fxCost = Math.round(fxPos.cost)
+    val fxReady = led.fxRate > 0.0 && fxPos.usd > 0.005
+    val fxDiff = fxVal - fxCost
+    val fxPct = if (fxCost > 0L) fxDiff * 100.0 / fxCost else 0.0
+    val fxInk = if (fxDiff >= 0L) Green else RedInk
+    val fxAvg = if (fxPos.usd > 0.005) fxPos.cost / fxPos.usd else 0.0
     val ratio = if (p.expense == 0L) 0.0 else p.income.toDouble() / p.expense
     val dot = when (syncState) {
         1 -> Color(0xFFFFC107)
@@ -204,6 +213,42 @@ fun Dashboard(
             }
         }
 
+        if (led.fx.isNotEmpty()) {
+            Card(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (!fxReady) Color.White else if (fxDiff >= 0L) GreenSoft else RedSoft
+                ),
+                border = BorderStroke(0.5.dp, Pal.cur.bd)
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tabungan USD", style = MaterialTheme.typography.labelMedium, color = Pal.cur.mu)
+                        Text(usdFmt(fxPos.usd), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Nilai " + rp(fxVal), style = MaterialTheme.typography.bodySmall, color = Pal.cur.mu)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (fxPos.usd <= 0.005) {
+                            Text(
+                                "Terealisasi " + signed(Math.round(fxPos.realized)),
+                                style = MaterialTheme.typography.bodySmall, color = Pal.cur.mu
+                            )
+                        } else if (!fxReady) {
+                            Text("Isi kurs buyback di menu Tabungan USD", style = MaterialTheme.typography.bodySmall, color = Pal.cur.mu)
+                        } else {
+                            Text(
+                                if (fxDiff >= 0L) "UNTUNG" else "RUGI",
+                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fxInk
+                            )
+                            Text(signed(fxDiff), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fxInk)
+                            Text("%+.1f%%".format(fxPct), style = MaterialTheme.typography.bodySmall, color = fxInk)
+                        }
+                    }
+                }
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -287,6 +332,11 @@ fun Dashboard(
                 if (owed > 0L) "Belum lunas " + rp(owed) else "Belum ada pinjaman"
             ) { onLoans() }
             HorizontalDivider(color = Pal.cur.bd)
+            MenuRow(
+                Icons.Rounded.AttachMoney, "Tabungan USD",
+                if (fxPos.usd > 0.005) usdFmt(fxPos.usd) + " · kurs rata-rata " + rateFmt(fxAvg) else "Belum ada tabungan USD"
+            ) { onUsd() }
+            HorizontalDivider(color = Pal.cur.bd)
             MenuRow(Icons.Rounded.AccountBalance, "Cek kas", "Bandingkan dengan uang sebenarnya") { showCheck = true }
         }
         Spacer(Modifier.height(8.dp))
@@ -338,6 +388,11 @@ fun SettingsHub(led: Ledger, syncState: Int, onOpen: (String) -> Unit) {
                 Icons.Rounded.SwapHoriz, "Hutang ke saving",
                 led.outstandingBefore(LocalDate.MAX).let { if (it > 0L) "Belum lunas " + rp(it) else "Belum ada pinjaman" }
             ) { onOpen("hutang") }
+            HorizontalDivider(color = Pal.cur.bd)
+            MenuRow(
+                Icons.Rounded.AttachMoney, "Tabungan USD",
+                led.fxPos().let { if (it.usd > 0.005) usdFmt(it.usd) else "Belum ada tabungan USD" }
+            ) { onOpen("usd") }
         }
 
         SectionLabel("Sistem")
